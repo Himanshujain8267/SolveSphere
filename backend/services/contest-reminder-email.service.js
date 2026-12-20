@@ -68,6 +68,9 @@ export const sendContestReminderEmail = async (reminder) => {
     host: process.env.SMTP_HOST,
     port,
     secure: process.env.SMTP_SECURE === "true" || port === 465,
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
     ...(process.env.SMTP_USER
       ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } }
       : {}),

@@ -15,27 +15,23 @@ services:
         value: /opt/venv/bin/python
       - key: MONGODB_URL
         sync: false
-      - key: FIREBASE_TYPE
-        value: service_account
-      - key: FIREBASE_SERVICE_ACCOUNT_JSON
-        sync: false
       - key: FIREBASE_PROJECT_ID
-        sync: false
-      - key: FIREBASE_PRIVATE_KEY_ID
         sync: false
       - key: FIREBASE_PRIVATE_KEY
         sync: false
       - key: FIREBASE_CLIENT_EMAIL
         sync: false
-      - key: FIREBASE_CLIENT_ID
+      - key: SMTP_HOST
         sync: false
-      - key: FIREBASE_AUTH_URI
-        value: https://accounts.google.com/o/oauth2/auth
-      - key: FIREBASE_TOKEN_URI
-        value: https://oauth2.googleapis.com/token
-      - key: FIREBASE_AUTH_PROVIDER_X509_CERT_URL
-        value: https://www.googleapis.com/oauth2/v1/certs
-      - key: FIREBASE_CLIENT_X509_CERT_URL
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
         sync: false
 
   - type: web
@@ -45,7 +41,10 @@ services:
     staticPublishPath: ./frontend/dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://solvesphere-api-og6b.onrender.com/api
+        fromService:
+          type: web
+          name: solvesphere-api
+          property: host
       - key: VITE_FIREBASE_API_KEY
         sync: false
       - key: VITE_FIREBASE_AUTH_DOMAIN

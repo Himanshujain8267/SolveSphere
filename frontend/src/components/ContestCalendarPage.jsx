@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../api';
+import { auth } from '../firebase';
 import ThemeToggle from './ThemeToggle';
 
 const PLATFORM_DETAILS = {
@@ -78,8 +80,35 @@ const getStatus = (contest, now) => {
   return 'ended';
 };
 
+const getContestReminderKey = (contest) => (
+  `${contest.site}|${contest.name.toLowerCase()}|${new Date(contest.startTime).toISOString()}`
+);
+
+const requestContestReminder = async (path, options = {}) => {
+  const firebaseUser = auth?.currentUser;
+  if (!firebaseUser) throw new Error('Sign in to manage contest reminders.');
+
+  const token = await firebaseUser.getIdToken();
+  const response = await fetch(`${API_BASE_URL}/contest-reminders${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+  });
+  const payload = await response.json();
+
+  if (!response.ok) {
+    throw new Error(payload?.message || 'Contest reminder request failed.');
+  }
+  return payload?.data;
+};
+
 const ContestCalendarPage = ({
+  user,
   onHome,
+  onSignIn,
   theme,
   onToggleTheme,
 }) => {
@@ -95,6 +124,34 @@ const ContestCalendarPage = ({
   });
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [now, setNow] = useState(() => new Date());
+  const [reminders, setReminders] = useState([]);
+  const [reminderLoadingKey, setReminderLoadingKey] = useState('');
+  const [reminderFeedback, setReminderFeedback] = useState(null);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setReminders([]);
+      return undefined;
+    }
+
+    let isActive = true;
+    requestContestReminder('/')
+      .then((items) => {
+        if (isActive) setReminders(Array.isArray(items) ? items : []);
+      })
+      .catch((requestError) => {
+        if (isActive) {
+          setReminderFeedback({
+            type: 'error',
+            message: requestError?.message || 'Could not load your contest reminders.',
+          });
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [user?.uid]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
@@ -286,6 +343,57 @@ const ContestCalendarPage = ({
     window.open(contest.url, '_blank', 'noopener,noreferrer');
   };
 
+  const toggleContestReminder = async (contest) => {
+    if (!user?.uid) {
+      onSignIn?.();
+      return;
+    }
+
+    const key = getContestReminderKey(contest);
+    const existingReminder = reminders.find((reminder) => (
+      reminder.site === contest.site
+      && reminder.name.toLowerCase() === contest.name.toLowerCase()
+      && new Date(reminder.startTime).getTime() === new Date(contest.startTime).getTime()
+    ));
+
+    setReminderLoadingKey(key);
+    setReminderFeedback(null);
+    try {
+      if (existingReminder) {
+        await requestContestReminder(`/${existingReminder._id}`, { method: 'DELETE' });
+        setReminders((current) => current.filter((item) => item._id !== existingReminder._id));
+        setReminderFeedback({ type: 'success', message: 'Contest email reminder cancelled.' });
+      } else {
+        const createdReminder = await requestContestReminder('/', {
+          method: 'POST',
+          body: JSON.stringify({
+            site: contest.site,
+            name: contest.name,
+            url: contest.url,
+            startTime: contest.startTime,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          }),
+        });
+        setReminders((current) => (
+          current.some((item) => item._id === createdReminder._id)
+            ? current
+            : [...current, createdReminder]
+        ));
+        setReminderFeedback({
+          type: 'success',
+          message: `Reminder set for ${user.email}, one hour before the contest.`,
+        });
+      }
+    } catch (requestError) {
+      setReminderFeedback({
+        type: 'error',
+        message: requestError?.message || 'Could not update the contest reminder.',
+      });
+    } finally {
+      setReminderLoadingKey('');
+    }
+  };
+
   return (
     <div className="contest-page">
       <header className="profile-topbar contest-topbar">
@@ -389,6 +497,15 @@ const ContestCalendarPage = ({
           </div>
         )}
 
+        {reminderFeedback && (
+          <div
+            className={`contest-reminder-feedback contest-reminder-feedback-${reminderFeedback.type}`}
+            role={reminderFeedback.type === 'error' ? 'alert' : 'status'}
+          >
+            {reminderFeedback.message}
+          </div>
+        )}
+
         <section className="contest-layout">
           <div className="contest-calendar-panel">
             <div className="contest-calendar-heading">
@@ -454,6 +571,13 @@ const ContestCalendarPage = ({
                   const start = new Date(contest.startTime);
                   const contestStatus = getStatus(contest, now);
                   const detail = PLATFORM_DETAILS[contest.site] || { short: '•', color: '#64748b' };
+                  const reminder = reminders.find((item) => (
+                    item.site === contest.site
+                    && item.name.toLowerCase() === contest.name.toLowerCase()
+                    && new Date(item.startTime).getTime() === start.getTime()
+                  ));
+                  const reminderKey = getContestReminderKey(contest);
+                  const reminderTooSoon = start.getTime() - now.getTime() <= 60 * 60 * 1000;
                   return (
                     <article className="contest-card" key={`${contest.name}-${contest.startTime}`}>
                       <div className="contest-card-accent" style={{ background: detail.color }} />
@@ -482,9 +606,30 @@ const ContestCalendarPage = ({
                           {formatDuration(contest.duration)}
                         </span>
                       </div>
-                      <button type="button" onClick={() => openOfficialSite(contest)}>
-                        Open contest <span aria-hidden="true">↗</span>
-                      </button>
+                      <div className="contest-card-actions">
+                        <button
+                          type="button"
+                          className="contest-reminder-button"
+                          onClick={() => void toggleContestReminder(contest)}
+                          disabled={reminderLoadingKey === reminderKey || (reminderTooSoon && !reminder)}
+                          title={reminderTooSoon && !reminder ? 'Reminders must be set at least one hour before the contest.' : ''}
+                        >
+                          {reminderLoadingKey === reminderKey
+                            ? 'Saving...'
+                            : reminder
+                              ? 'Cancel email reminder'
+                              : user?.uid
+                                ? 'Remind me by email'
+                                : 'Sign in for reminder'}
+                        </button>
+                        <button
+                          type="button"
+                          className="contest-open-button"
+                          onClick={() => openOfficialSite(contest)}
+                        >
+                          Open contest <span aria-hidden="true">↗</span>
+                        </button>
+                      </div>
                     </article>
                   );
                 })}

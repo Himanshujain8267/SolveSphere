@@ -31,6 +31,18 @@ The backend does not create Firebase accounts or Firebase ID tokens. Sign-in and
 
 ## API Routes
 
+### Contest Email Reminders
+
+Authenticated users can create, list, and cancel one-hour-before email reminders:
+
+```http
+GET    /api/contest-reminders
+POST   /api/contest-reminders
+DELETE /api/contest-reminders/:reminderId
+```
+
+The create request accepts `site`, `name`, `url`, `startTime` (ISO 8601), and an optional IANA `timeZone`. The backend derives the recipient from the verified Firebase ID token; the email address is never accepted from the request body. Configure the SMTP environment variables below before enabling this feature. Contest reminders can only be created at least one hour before the start time.
+
 ### LPA Package Estimate
 
 Estimates a demo package in lakhs per annum using the student's submitted academic and optional coding-profile details:
@@ -477,6 +489,21 @@ NODE_ENV=development
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
+For contest reminder emails, also configure an SMTP account in `backend/.env`:
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-sender@gmail.com
+SMTP_PASS=your-provider-app-password
+SMTP_FROM=SolveSphere <your-sender@gmail.com>
+```
+
+Use an app password or SMTP credential from your mail provider, not your normal account password. Keep these values private and restart the backend after adding them. Signed-in users can set or cancel an email reminder from each upcoming contest card. Reminders are sent one hour before the contest to the user's verified Firebase email address. The backend checks for due reminders every 30 seconds; hosting that sleeps while idle may deliver reminders late after it wakes.
+
+The Render Blueprint prompts for `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. Set these in the backend service's environment, then redeploy. The frontend API host is linked to the backend service in `render.yaml`, so its URL follows the Render service hostname instead of requiring a hard-coded host. In `frontend/.env`, use `http://localhost:4000/api` for local development.
+
 If the MongoDB password contains special characters, URL-encode them. For example:
 
 ```text
@@ -536,6 +563,7 @@ Server is running on port 4000
 - `controllers/auth.controller.js`: synchronizes users and returns user data.
 - `models/User.js`: defines the MongoDB user schema.
 - `routes/platform.routes.js` and `controllers/platform-profile.controller.js`: manage saved coding-platform profiles, dashboard data, and preparation-plan requests.
+- `routes/contest-reminder.routes.js`, `models/ContestReminder.js`, and `services/contest-reminder-scheduler.service.js`: manage authenticated contest reminder subscriptions and deliver due emails.
 - `controllers/preparation.controller.js` and `models/SolvedProblem.js`: serve topic recommendations and persist user-specific solved-question progress.
 - `models/PreparationPlan.js`: persists active generated plans until all questions are marked solved.
 - `services/preparation-plan.service.js`: runs the Python recommendation CLI and validates its JSON result.

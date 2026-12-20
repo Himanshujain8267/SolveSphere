@@ -252,7 +252,9 @@ const App = () => {
   if (location.pathname === '/contest-calendar') {
     return (
       <ContestCalendarPage
+        user={user}
         onHome={() => navigate('/')}
+        onSignIn={handleGoogleAuth}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

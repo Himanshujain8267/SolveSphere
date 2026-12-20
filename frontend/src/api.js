@@ -3,7 +3,11 @@ const apiUrlWithProtocol = /^https?:\/\//i.test(configuredApiUrl)
   ? configuredApiUrl
   : `https://${configuredApiUrl}`;
 const normalizedApiUrl = apiUrlWithProtocol.replace(/\/+$/, '');
+const renderHostMatch = normalizedApiUrl.match(/^https:\/\/([a-z0-9-]+)$/i);
+const apiUrlWithRenderDomain = renderHostMatch
+  ? `https://${renderHostMatch[1]}.onrender.com`
+  : normalizedApiUrl;
 
-export const API_BASE_URL = normalizedApiUrl.endsWith('/api')
-  ? normalizedApiUrl
-  : `${normalizedApiUrl}/api`;
+export const API_BASE_URL = apiUrlWithRenderDomain.endsWith('/api')
+  ? apiUrlWithRenderDomain
+  : `${apiUrlWithRenderDomain}/api`;

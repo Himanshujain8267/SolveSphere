@@ -75,7 +75,7 @@ export const startContestReminderScheduler = () => {
 
   if (!isContestReminderEmailConfigured()) {
     console.warn(
-      "Contest email reminders are disabled. Check SMTP_HOST, SMTP_FROM, SMTP_PORT, and SMTP credentials."
+      "Contest email reminders are disabled. Check RESEND_API_KEY and RESEND_FROM."
     );
     return;
   }

@@ -489,20 +489,16 @@ NODE_ENV=development
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-For contest reminder emails, also configure an SMTP account in `backend/.env`:
+For contest reminder emails, configure the Resend HTTPS API in `backend/.env`:
 
 ```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-sender@gmail.com
-SMTP_PASS=your-provider-app-password
-SMTP_FROM=SolveSphere <your-sender@gmail.com>
+RESEND_API_KEY=re_your-resend-api-key
+RESEND_FROM=onboarding@resend.dev
 ```
 
-Use an app password or SMTP credential from your mail provider, not your normal account password. Keep these values private and restart the backend after adding them. Signed-in users can set or cancel an email reminder from each upcoming contest card. Reminders are sent one hour before the contest to the user's verified Firebase email address. The backend checks for due reminders every 30 seconds; hosting that sleeps while idle may deliver reminders late after it wakes.
+Keep the API key private and restart the backend after adding it. The `onboarding@resend.dev` sender is for Resend sandbox testing and can only deliver to the email address registered to your Resend account. For production, verify your own domain in Resend and set `RESEND_FROM` to a sender on that domain. Signed-in users can set or cancel an email reminder from each upcoming contest card. Reminders are sent one hour before the contest to the user's verified Firebase email address. The backend checks for due reminders every 30 seconds; hosting that sleeps while idle may deliver reminders late after it wakes.
 
-The Render Blueprint prompts for `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. Set these in the backend service's environment, then redeploy. The frontend API host is linked to the backend service in `render.yaml`, so its URL follows the Render service hostname instead of requiring a hard-coded host. In `frontend/.env`, use `http://localhost:4000/api` for local development.
+The Render Blueprint prompts for `RESEND_API_KEY` and sets `RESEND_FROM=onboarding@resend.dev` for sandbox testing. Set the API key in the backend service's environment, then redeploy. For production, verify a domain in Resend and change `RESEND_FROM` to a sender on that domain. The frontend API host is linked to the backend service in `render.yaml`, so its URL follows the Render service hostname instead of requiring a hard-coded host. In `frontend/.env`, use `http://localhost:4000/api` for local development.
 
 If the MongoDB password contains special characters, URL-encode them. For example:
 

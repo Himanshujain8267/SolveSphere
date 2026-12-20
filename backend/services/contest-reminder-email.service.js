@@ -1,5 +1,3 @@
-import nodemailer from "nodemailer";
-
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
   "&": "&amp;",
   "<": "&lt;",
@@ -9,15 +7,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
 })[character]);
 
 export const isContestReminderEmailConfigured = (environment = process.env) => {
-  const port = Number(environment.SMTP_PORT || 587);
-  return Boolean(
-    environment.SMTP_HOST
-    && environment.SMTP_FROM
-    && (Boolean(environment.SMTP_USER) === Boolean(environment.SMTP_PASS))
-    && Number.isInteger(port)
-    && port >= 1
-    && port <= 65535
-  );
+  return Boolean(environment.RESEND_API_KEY && environment.RESEND_FROM);
 };
 
 export const buildContestReminderEmail = (reminder, displayName = "") => {
@@ -59,27 +49,33 @@ export const sendContestReminderEmail = async (reminder) => {
     throw new Error("Contest reminder email is not configured.");
   }
 
-  const port = Number(process.env.SMTP_PORT || 587);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("SMTP_PORT must be a valid port number.");
+  const message = buildContestReminderEmail(reminder, reminder.displayName);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: process.env.RESEND_FROM,
+      to: [reminder.recipientEmail],
+      ...message,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
   }
 
-  const transport = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port,
-    secure: process.env.SMTP_SECURE === "true" || port === 465,
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 30000,
-    ...(process.env.SMTP_USER
-      ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } }
-      : {}),
-  });
-  const message = buildContestReminderEmail(reminder, reminder.displayName);
+  if (!response.ok) {
+    throw new Error(
+      `Resend email request failed (${response.status}): ${payload?.message || "Unknown error"}`
+    );
+  }
 
-  return transport.sendMail({
-    from: process.env.SMTP_FROM,
-    to: reminder.recipientEmail,
-    ...message,
-  });
+  return payload;
 };

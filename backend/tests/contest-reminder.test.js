@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildContestReminderEmail,
   isContestReminderEmailConfigured,
+  sendContestReminderEmail,
 } from "../services/contest-reminder-email.service.js";
 import {
   CONTEST_REMINDER_LEAD_TIME_MS,
@@ -75,22 +76,55 @@ test("email reminder content escapes HTML and formats the selected time zone", (
   assert.doesNotMatch(message.html, /<contest>/);
 });
 
-test("email delivery configuration requires a sender and complete SMTP credentials", () => {
+test("email delivery configuration requires a Resend API key and sender", () => {
   assert.equal(isContestReminderEmailConfigured({}), false);
   assert.equal(isContestReminderEmailConfigured({
-    SMTP_HOST: "smtp.example.com",
-    SMTP_FROM: "SolveSphere <alerts@example.com>",
-    SMTP_USER: "alerts@example.com",
+    RESEND_API_KEY: "re_test",
   }), false);
   assert.equal(isContestReminderEmailConfigured({
-    SMTP_HOST: "smtp.example.com",
-    SMTP_FROM: "SolveSphere <alerts@example.com>",
-    SMTP_USER: "alerts@example.com",
-    SMTP_PASS: "provider-password",
+    RESEND_API_KEY: "re_test",
+    RESEND_FROM: "onboarding@resend.dev",
   }), true);
-  assert.equal(isContestReminderEmailConfigured({
-    SMTP_HOST: "smtp.example.com",
-    SMTP_FROM: "SolveSphere <alerts@example.com>",
-    SMTP_PORT: "invalid",
-  }), false);
+});
+
+test("Resend delivery sends the verified recipient and API authorization", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.RESEND_API_KEY;
+  const originalFrom = process.env.RESEND_FROM;
+  let request;
+
+  process.env.RESEND_API_KEY = "re_test";
+  process.env.RESEND_FROM = "onboarding@resend.dev";
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return new Response(JSON.stringify({ id: "email-id" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    const result = await sendContestReminderEmail({
+      name: "Codeforces Round",
+      site: "Codeforces",
+      url: "https://codeforces.com/contest/123",
+      startTime: "2026-12-20T14:00:00.000Z",
+      timeZone: "UTC",
+      recipientEmail: "student@example.com",
+      displayName: "Student",
+    });
+    const body = JSON.parse(request.options.body);
+
+    assert.equal(request.url, "https://api.resend.com/emails");
+    assert.equal(request.options.headers.Authorization, "Bearer re_test");
+    assert.deepEqual(body.to, ["student@example.com"]);
+    assert.equal(body.from, "onboarding@resend.dev");
+    assert.equal(result.id, "email-id");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = originalApiKey;
+    if (originalFrom === undefined) delete process.env.RESEND_FROM;
+    else process.env.RESEND_FROM = originalFrom;
+  }
 });
